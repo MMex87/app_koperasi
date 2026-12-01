@@ -1,18 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "../../../api/axios";
 import convertRupiah from "rupiah-format";
-import ReportShell, { hariIni, FilterField } from "./ReportShell";
+import ReportShell, { hariIni, FilterField, BULAN, daftarTahun } from "./ReportShell";
+import RekapAnggota from "./RekapAnggota";
+import PilihPeriode from "./PilihPeriode";
 import { exportPdf, exportExcel, formatNilai } from "./exportLaporan";
 
 const JENIS_PEMBELI = { "": "Semua pembeli", anggota: "Anggota", customer: "Customer umum" };
 
+const LaporanAnggota = () => {
+  const [mode, setMode] = useState("harian");
+  return mode === "rekap" ? <RekapAnggota onMode={setMode} /> : <RincianAnggota mode={mode} onMode={setMode} />;
+};
+
 // Laporan penjualan per pembeli: anggota terdaftar dan customer umum dalam satu halaman.
 // Data diambil dari dua endpoint agar pembagian anggota/customer tetap mengikuti backend (idAnggotaCustomer).
-const LaporanAnggota = () => {
+const RincianAnggota = ({ mode, onMode }) => {
+  const bulanan = mode === "bulanan";
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tanggal, setTanggal] = useState(hariIni());
+  const [bulan, setBulan] = useState(new Date().getMonth() + 1);
+  const [tahun, setTahun] = useState(new Date().getFullYear());
   const [pembayaran, setPembayaran] = useState("");
   const [jenis, setJenis] = useState("");
 
@@ -21,7 +31,7 @@ const LaporanAnggota = () => {
       setLoading(true);
       setError("");
       try {
-        const params = { params: { date: tanggal, limit: 0 } };
+        const params = { params: bulanan ? { bulan: String(bulan).padStart(2, "0"), tahun, limit: 0 } : { date: tanggal, limit: 0 } };
         const [anggota, customer] = await Promise.all([axios.get("/transPenjualanJoinSearchAnggota", params), axios.get("/transPenjualanJoinSearchCustomer", params)]);
         const gabung = [...(anggota.data.result || []).map((r) => ({ ...r, jenisPembeli: "anggota" })), ...(customer.data.result || []).map((r) => ({ ...r, jenisPembeli: "customer" }))];
         setData(gabung.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
@@ -34,7 +44,7 @@ const LaporanAnggota = () => {
       }
     };
     load();
-  }, [tanggal]);
+  }, [bulanan, tanggal, bulan, tahun]);
 
   const rows = useMemo(
     () => data.filter((r) => !["onProcess", "Batal"].includes(r.statusPenjualan) && r.jumlah > 0 && (!pembayaran || r.typePembayaran === pembayaran) && (!jenis || r.jenisPembeli === jenis)),
@@ -77,11 +87,11 @@ const LaporanAnggota = () => {
     { label: "Dari Customer Umum", value: convertRupiah.convert(totalCustomer), icon: "bi-person", color: "warning" },
   ];
 
-  const periode = formatNilai("date", tanggal);
+  const periode = bulanan ? `${BULAN[bulan - 1]} ${tahun}` : formatNilai("date", tanggal);
   const meta = () => ({
-    judul: "Laporan Penjualan Anggota & Customer",
+    judul: `Laporan Penjualan Anggota & Customer ${bulanan ? "Bulanan" : "Harian"}`,
     info: [
-      { label: "Tanggal", value: periode },
+      { label: bulanan ? "Bulan" : "Tanggal", value: periode },
       { label: "Pembeli", value: JENIS_PEMBELI[jenis] },
       { label: "Pembayaran", value: pembayaran || "Semua" },
     ],
@@ -97,9 +107,33 @@ const LaporanAnggota = () => {
       subtitle={`Penjualan per pembeli · ${periode} · ${anggotaUnik} anggota bertransaksi`}
       filters={
         <>
-          <FilterField label="Tanggal">
-            <input type="date" className="form-control" value={tanggal} max={hariIni()} onChange={(e) => setTanggal(e.target.value)} />
-          </FilterField>
+          <PilihPeriode mode={mode} onChange={onMode} />
+          {bulanan ? (
+            <>
+              <FilterField label="Bulan" width={150}>
+                <select className="form-select" value={bulan} onChange={(e) => setBulan(Number(e.target.value))}>
+                  {BULAN.map((b, i) => (
+                    <option key={b} value={i + 1}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </FilterField>
+              <FilterField label="Tahun" width={110}>
+                <select className="form-select" value={tahun} onChange={(e) => setTahun(Number(e.target.value))}>
+                  {daftarTahun().map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </FilterField>
+            </>
+          ) : (
+            <FilterField label="Tanggal">
+              <input type="date" className="form-control" value={tanggal} max={hariIni()} onChange={(e) => setTanggal(e.target.value)} />
+            </FilterField>
+          )}
           <FilterField label="Pembeli" width={170}>
             <select className="form-select" value={jenis} onChange={(e) => setJenis(e.target.value)}>
               {Object.entries(JENIS_PEMBELI).map(([v, l]) => (

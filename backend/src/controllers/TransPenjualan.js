@@ -9,6 +9,7 @@ const { aktifkanJikaDiarsip } = require("../model/BarangArsipModel.js");
 const { catatJejak } = require("../middleware/adminPin.js");
 const db = require("../config/database.js");
 const { idAnggotaCustomer } = require("../config/config.js");
+const { rentangPeriode } = require("../utils/periode.js");
 const moment = require("moment");
 
 const getPenjualan = async (req, res) => {
@@ -477,11 +478,10 @@ const getJoinPembelianAnggota = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 0;
     const limit = parseInt(req.query.limit);
-    const search = req.query.date; // Input hanya berupa bulan, misalnya "01"
     const offset = page * limit;
 
-    const startOfDay = moment(search).startOf("day").toDate(); // Mulai hari pada tanggal tertentu
-    const endOfDay = moment(search).endOf("day").toDate(); // Akhir hari pada tanggal tertentu
+    // Harian (?date=YYYY-MM-DD) atau bulanan (?bulan=MM&tahun=YYYY)
+    const { awal: startOfDay, akhir: endOfDay } = rentangPeriode(req.query);
 
     let totalPage = 0;
     let result = [];
@@ -597,11 +597,10 @@ const getJoinPembelianCustomer = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 0;
     const limit = parseInt(req.query.limit);
-    const search = req.query.date; // Input hanya berupa bulan, misalnya "01"
     const offset = page * limit;
 
-    const startOfDay = moment(search).startOf("day").toDate(); // Mulai hari pada tanggal tertentu
-    const endOfDay = moment(search).endOf("day").toDate(); // Akhir hari pada tanggal tertentu
+    // Harian (?date=YYYY-MM-DD) atau bulanan (?bulan=MM&tahun=YYYY)
+    const { awal: startOfDay, akhir: endOfDay } = rentangPeriode(req.query);
 
     let totalPage = 0;
     let result = [];

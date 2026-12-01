@@ -2,6 +2,8 @@ const { Op, QueryTypes } = require("sequelize");
 const barangModel = require("../model/BarangModel.js");
 const transPenjualanModel = require("../model/TransPenjualanModel.js");
 const transPembelianModel = require("../model/TransPembelianModel.js");
+const anggotaModel = require("../model/AnggotaModel.js");
+const { idAnggotaCustomer } = require("../config/config.js");
 const db = require("../config/database.js");
 
 const toInt = (v) => parseInt(v) || 0;
@@ -95,4 +97,44 @@ const labaRugi = async (req, res) => {
   }
 };
 
-module.exports = { labaRugi };
+// Rekap belanja anggota per bulan dalam satu tahun (format "Rekap Belanja ... Th YYYY"):
+// semua anggota (kecuali customer umum) tetap tampil walau belum belanja.
+// Aturan penjualan sama dengan laporan lain: bukan keranjang/batal, jumlah > 0, harga = total baris.
+const rekapBelanjaAnggota = async (req, res) => {
+  try {
+    const tahun = parseInt(req.query.tahun) || new Date().getFullYear();
+    const pembayaran = req.query.pembayaran || "";
+    const where = {
+      statusPenjualan: { [Op.notIn]: ["onProcess", "Batal"] },
+      jumlah: { [Op.gt]: 0 },
+      barangId: { [Op.not]: null },
+      anggotaId: { [Op.ne]: idAnggotaCustomer },
+      createdAt: { [Op.gte]: new Date(tahun, 0, 1), [Op.lt]: new Date(tahun + 1, 0, 1) },
+    };
+    if (pembayaran) where.typePembayaran = pembayaran;
+
+    const [daftarAnggota, penjualan] = await Promise.all([
+      anggotaModel.findAll({ attributes: ["id", "nama", "nik"], where: { id: { [Op.ne]: idAnggotaCustomer } }, raw: true }),
+      transPenjualanModel.findAll({ attributes: ["anggotaId", "harga", "createdAt"], where, raw: true }),
+    ]);
+
+    const peta = new Map(
+      daftarAnggota.map((a) => [String(a.id), { id: a.id, nama: (a.nama || "").trim(), nik: a.nik || "", bulan: Array(12).fill(0), total: 0 }])
+    );
+    penjualan.forEach((r) => {
+      const key = String(r.anggotaId);
+      if (!peta.has(key)) peta.set(key, { id: r.anggotaId, nama: `Anggota #${r.anggotaId}`, nik: "", bulan: Array(12).fill(0), total: 0 });
+      const a = peta.get(key);
+      const nilai = toInt(r.harga);
+      a.bulan[new Date(r.createdAt).getMonth()] += nilai;
+      a.total += nilai;
+    });
+
+    res.status(200).json({ tahun, pembayaran, anggota: [...peta.values()] });
+  } catch (error) {
+    console.error(error);
+    res.status(400).json({ msg: "Gagal Mengambil Rekap Belanja Anggota! " + error });
+  }
+};
+
+module.exports = { labaRugi, rekapBelanjaAnggota };

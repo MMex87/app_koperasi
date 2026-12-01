@@ -48,6 +48,7 @@ jejakAdminModel.sync().catch((error) => console.error('Gagal membuat tabel jejak
 barangArsipModel.sync().catch((error) => console.error('Gagal membuat tabel barang_arsip:', error))
 stokOpnameModel.sync().catch((error) => console.error('Gagal membuat tabel stok_opname:', error))
 stokOpnameDetailModel.sync().catch((error) => console.error('Gagal membuat tabel stok_opname_detail:', error))
+anggotaModel.pastikanKolomNik().catch((error) => console.error('Gagal menambah kolom nik anggota:', error))
 
 if (!process.env.ADMIN_PIN) {
     console.warn('ADMIN_PIN belum diatur di .env: aksi admin (penyesuaian stok, hapus barang, batal faktur) akan ditolak')

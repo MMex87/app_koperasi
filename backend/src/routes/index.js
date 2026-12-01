@@ -23,6 +23,7 @@ router.get("/dashboard", dashboard.getDashboard);
 
 // laporan
 router.get("/laporan/labaRugi", laporan.labaRugi);
+router.get("/laporan/rekapBelanjaAnggota", laporan.rekapBelanjaAnggota);
 
 // barang
 router.get("/barang", barang.getBarang);
@@ -70,6 +71,7 @@ router.get("/anggota/:id", anggota.getAnggotaId);
 router.get("/anggotaSearch", anggota.getSearchAnggota);
 router.get("/anggotaAuto", anggota.getAnggotaAuto);
 router.post("/anggota", anggota.tambahAnggota);
+router.post("/anggota/imporNik", anggota.imporNik);
 router.put("/anggota/:id", anggota.editAnggota);
 router.delete("/anggota/:id", anggota.hapusAnggota);
 
