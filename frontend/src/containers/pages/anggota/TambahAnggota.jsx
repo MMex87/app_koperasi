@@ -19,6 +19,7 @@ const TambahAnggota = () => {
 
   const [nama, setNama] = useState("");
   const [noHP, setNoHP] = useState("");
+  const [nik, setNik] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -26,10 +27,12 @@ const TambahAnggota = () => {
       getAnggotaId(id).then((data) => {
         setNama(data.nama || "");
         setNoHP(data.noHP || "");
+        setNik(data.nik || "");
       });
     } else {
       setNama("");
       setNoHP("");
+      setNik("");
     }
   }, [id]);
 
@@ -41,7 +44,7 @@ const TambahAnggota = () => {
 
     setSubmitting(true);
     try {
-      const body = { nama: nama.trim(), noHP };
+      const body = { nama: nama.trim(), noHP, nik: nik.trim() };
       if (isEdit) {
         await axios.put(`/anggota/${id}`, body);
       } else {
@@ -100,6 +103,19 @@ const TambahAnggota = () => {
                 </span>
                 <input type="text" className="form-control" id="nama" placeholder="Nama lengkap anggota" value={nama} autoFocus required onChange={(e) => setNama(e.target.value)} />
               </div>
+            </div>
+
+            <div className="mb-3">
+              <label htmlFor="nik" className="form-label fw-semibold">
+                NIK
+              </label>
+              <div className="input-group">
+                <span className="input-group-text bg-white">
+                  <i className="bi bi-credit-card-2-front" />
+                </span>
+                <input type="text" className="form-control" id="nik" placeholder="Contoh: 45 82 075" value={nik} onChange={(e) => setNik(e.target.value)} />
+              </div>
+              <small className="text-muted">Opsional, harus unik. Tampil di rekap belanja anggota</small>
             </div>
 
             <div className="mb-4">

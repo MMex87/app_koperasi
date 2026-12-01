@@ -1,6 +1,28 @@
 const { Op, Sequelize } = require("sequelize");
 const anggotaModel = require("../model/AnggotaModel.js");
 const transPenjualanModel = require("../model/TransPenjualanModel.js");
+const { idAnggotaCustomer } = require("../config/config.js");
+
+// NIK opsional (kosong -> null), tetapi jika diisi harus unik. Mengembalikan pesan error atau null.
+const bacaNik = async (body, data, idSendiri) => {
+  if (body.nik === undefined) return null;
+  const nik = String(body.nik || "").trim();
+  data.nik = nik || null;
+  if (!nik) return null;
+  const where = { nik };
+  if (idSendiri) where.id = { [Op.ne]: idSendiri };
+  const pemilik = await anggotaModel.findOne({ where });
+  return pemilik ? `NIK ${nik} sudah dipakai anggota "${pemilik.nama}"` : null;
+};
+
+// Pencocokan nama untuk impor: huruf kecil, gelar setelah koma dibuang, tanda baca & spasi dirapikan
+const normalNama = (nama) =>
+  String(nama || "")
+    .toLowerCase()
+    .replace(/[.'`]/g, "")
+    .replace(/[^a-z0-9,]+/g, " ")
+    .trim();
+const namaInti = (nama) => normalNama(nama).split(",")[0].trim();
 
 const getAnggota = async (req, res) => {
   try {
@@ -83,6 +105,11 @@ const getSearchAnggota = async (req, res) => {
               [Op.like]: "%" + search + "%",
             },
           },
+          {
+            nik: {
+              [Op.like]: "%" + search + "%",
+            },
+          },
         ],
       },
     });
@@ -97,6 +124,11 @@ const getSearchAnggota = async (req, res) => {
           },
           {
             noHP: {
+              [Op.like]: "%" + search + "%",
+            },
+          },
+          {
+            nik: {
               [Op.like]: "%" + search + "%",
             },
           },
@@ -133,10 +165,11 @@ const tambahAnggota = async (req, res) => {
       return res.status(400).json({ msg: "Nama sudah terdaftar, gunakan nama lain!" });
     }
 
-    await anggotaModel.create({
-      nama,
-      noHP,
-    });
+    const data = { nama, noHP };
+    const salahNik = await bacaNik(req.body, data);
+    if (salahNik) return res.status(400).json({ msg: salahNik });
+
+    await anggotaModel.create(data);
     res.status(200).json({ msg: "Data Berhasil diTambahkan" });
   } catch (error) {
     console.error(error);
@@ -152,11 +185,13 @@ const editAnggota = async (req, res) => {
       return res.status(400).json({ msg: "Nama tidak boleh kosong!" });
     }
 
+    // nik hanya diubah jika dikirim
+    const data = { nama, noHP };
+    const salahNik = await bacaNik(req.body, data, req.params.id);
+    if (salahNik) return res.status(400).json({ msg: salahNik });
+
     await anggotaModel.update(
-      {
-        nama,
-        noHP,
-      },
+      data,
       {
         where: {
           id: req.params.id,
@@ -190,7 +225,68 @@ const hapusAnggota = async (req, res) => {
   }
 };
 
+// Impor NIK dari daftar { nama, nik } (mis. file rekap Excel). Anggota dicocokkan lewat nama:
+// persis (setelah dirapikan) atau nama tanpa gelar. Nama yang cocok ke lebih dari satu anggota, NIK ganda,
+// atau NIK milik anggota lain dilewati. simpan=false hanya pratinjau.
+const imporNik = async (req, res) => {
+  try {
+    const baris = Array.isArray(req.body.data) ? req.body.data : [];
+    const simpan = req.body.simpan === true;
+    if (baris.length === 0) return res.status(400).json({ msg: "Data impor kosong" });
+
+    const semua = await anggotaModel.findAll({ attributes: ["id", "nama", "nik"], where: { id: { [Op.ne]: idAnggotaCustomer } }, raw: true });
+    const indeks = (fn) => {
+      const peta = new Map();
+      semua.forEach((a) => {
+        const k = fn(a.nama);
+        if (k) peta.set(k, [...(peta.get(k) || []), a]);
+      });
+      return peta;
+    };
+    const perNama = indeks(normalNama);
+    const perInti = indeks(namaInti);
+    const nikDipakai = new Map(semua.filter((a) => a.nik).map((a) => [a.nik, a]));
+
+    const cocok = [];
+    const tidakCocok = [];
+    const dilewati = [];
+    const nikDiFile = new Set();
+    const anggotaTerisi = new Set();
+
+    baris.forEach((r) => {
+      const nama = String(r.nama || "").trim();
+      const nik = String(r.nik || "").trim();
+      if (!nama || !nik) return;
+      if (nikDiFile.has(nik)) return dilewati.push({ nama, nik, alasan: "NIK muncul lebih dari sekali di file" });
+      nikDiFile.add(nik);
+
+      const kandidat = perNama.get(normalNama(nama)) || perInti.get(namaInti(nama)) || [];
+      if (kandidat.length === 0) return tidakCocok.push({ nama, nik });
+      if (kandidat.length > 1) return dilewati.push({ nama, nik, alasan: `Nama cocok dengan ${kandidat.length} anggota` });
+      const a = kandidat[0];
+      if (anggotaTerisi.has(a.id)) return dilewati.push({ nama, nik, alasan: `Anggota "${a.nama}" sudah dicocokkan dengan baris lain` });
+      const pemilik = nikDipakai.get(nik);
+      if (pemilik && pemilik.id !== a.id) return dilewati.push({ nama, nik, alasan: `NIK sudah dipakai anggota "${pemilik.nama}"` });
+      anggotaTerisi.add(a.id);
+      cocok.push({ id: a.id, nama: a.nama, namaFile: nama, nik, nikLama: a.nik || "", berubah: a.nik !== nik });
+    });
+
+    let disimpan = 0;
+    if (simpan) {
+      for (const c of cocok.filter((c) => c.berubah)) {
+        await anggotaModel.update({ nik: c.nik }, { where: { id: c.id } });
+        disimpan++;
+      }
+    }
+    res.status(200).json({ cocok, tidakCocok, dilewati, disimpan });
+  } catch (error) {
+    console.error(error);
+    res.status(400).json({ msg: "Gagal Mengimpor NIK: " + error });
+  }
+};
+
 module.exports = {
+  imporNik,
   getAnggota,
   getAnggotaId,
   getSearchAnggota,

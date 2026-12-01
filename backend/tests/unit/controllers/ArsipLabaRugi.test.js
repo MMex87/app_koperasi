@@ -10,6 +10,7 @@ jest.mock("../../../src/model/BarangModel.js", () => ({ findByPk: jest.fn(), fin
 jest.mock("../../../src/model/SupplierModel.js", () => ({}));
 jest.mock("../../../src/model/TransPenjualanModel.js", () => ({ findAll: jest.fn() }));
 jest.mock("../../../src/model/TransPembelianModel.js", () => ({ findAll: jest.fn(), findByPk: jest.fn(), update: jest.fn() }));
+jest.mock("../../../src/model/AnggotaModel.js", () => ({ findAll: jest.fn() }));
 jest.mock("../../../src/model/ReturnPenjualanModel.js", () => ({}));
 jest.mock("../../../src/model/ReturnPembelianModel.js", () => ({}));
 jest.mock("../../../src/model/LogPenjualanModel.js", () => ({}));

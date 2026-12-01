@@ -4,6 +4,7 @@ import Swal from "sweetalert2";
 import { Link } from "react-router-dom";
 import ReactPaginate from "react-paginate";
 import getSearchAnggota from "../../../utils/anggota/getSearchAnggota.jsx";
+import ImporNik from "./ImporNik";
 
 const inisial = (nama = "") =>
   nama
@@ -34,6 +35,8 @@ const Anggota = () => {
   const [anggotaId, setAnggotaId] = useState(0);
   const [namaAnggota, setNamaAnggota] = useState("");
   const [noHp, setNoHp] = useState("");
+  const [nik, setNik] = useState("");
+  const [imporTerbuka, setImporTerbuka] = useState(false);
 
   useEffect(() => {
     loadAnggota();
@@ -62,16 +65,18 @@ const Anggota = () => {
     setPage(0);
   };
 
-  const edit = (id, nama, noHp) => {
-    setAnggotaId(id);
-    setNamaAnggota(nama || "");
-    setNoHp(noHp || "");
+  const edit = (val) => {
+    setAnggotaId(val.id);
+    setNamaAnggota(val.nama || "");
+    setNoHp(val.noHP || "");
+    setNik(val.nik || "");
   };
 
   const batal = () => {
     setAnggotaId(0);
     setNamaAnggota("");
     setNoHp("");
+    setNik("");
   };
 
   const save = async () => {
@@ -82,6 +87,7 @@ const Anggota = () => {
       await axios.put(`/anggota/${anggotaId}`, {
         nama: namaAnggota.trim(),
         noHP: noHp,
+        nik: nik.trim(),
       });
       batal();
       loadAnggota();
@@ -99,10 +105,16 @@ const Anggota = () => {
           <h1 className="fs-2 fw-bold mb-1">Data Anggota</h1>
           <small className="text-muted">Daftar anggota koperasi yang dapat bertransaksi</small>
         </div>
-        <Link to="/anggota/tambah" className="btn btn-primary px-3">
-          <i className="bi bi-person-plus me-1" />
-          Tambah Anggota
-        </Link>
+        <div className="d-flex gap-2">
+          <button type="button" className="btn btn-outline-success px-3" onClick={() => setImporTerbuka(true)}>
+            <i className="bi bi-file-earmark-arrow-up me-1" />
+            Impor NIK
+          </button>
+          <Link to="/anggota/tambah" className="btn btn-primary px-3">
+            <i className="bi bi-person-plus me-1" />
+            Tambah Anggota
+          </Link>
+        </div>
       </div>
 
       <section className="section">
@@ -113,7 +125,7 @@ const Anggota = () => {
                 <span className="input-group-text bg-white">
                   <i className="bi bi-search" />
                 </span>
-                <input type="text" className="form-control" placeholder="Cari nama anggota..." value={search} onChange={cari} />
+                <input type="text" className="form-control" placeholder="Cari nama / NIK anggota..." value={search} onChange={cari} />
               </div>
               <span className="badge rounded-pill bg-primary bg-opacity-10 text-primary px-3 py-2">{rows} anggota</span>
             </div>
@@ -125,6 +137,7 @@ const Anggota = () => {
                     <th className="text-center" style={{ width: "60px" }}>
                       No
                     </th>
+                    <th>NIK</th>
                     <th>Nama</th>
                     <th>No HP</th>
                     <th className="text-center" style={{ width: "140px" }}>
@@ -136,14 +149,14 @@ const Anggota = () => {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan="4" className="text-center py-5">
+                      <td colSpan="5" className="text-center py-5">
                         <div className="spinner-border spinner-border-sm text-primary me-2" />
                         <span className="text-muted">Memuat data...</span>
                       </td>
                     </tr>
                   ) : anggota.length === 0 ? (
                     <tr>
-                      <td colSpan="4" className="text-center text-muted py-5">
+                      <td colSpan="5" className="text-center text-muted py-5">
                         <i className="bi bi-people fs-1 d-block mb-2" />
                         {search ? `Tidak ada anggota bernama "${search}"` : "Belum ada data anggota"}
                       </td>
@@ -154,6 +167,9 @@ const Anggota = () => {
                       return (
                         <tr key={val.id} className={sedangEdit ? "table-warning" : ""}>
                           <td className="text-center text-muted">{page * limit + index + 1}</td>
+                          <td className="text-nowrap" style={{ width: 150 }}>
+                            {sedangEdit ? <input type="text" className="form-control form-control-sm" placeholder="NIK" value={nik} onChange={(e) => setNik(e.target.value)} /> : val.nik || <span className="text-muted">-</span>}
+                          </td>
                           <td>
                             {sedangEdit ? (
                               <input type="text" className="form-control form-control-sm" value={namaAnggota} autoFocus onChange={(e) => setNamaAnggota(e.target.value)} />
@@ -187,7 +203,7 @@ const Anggota = () => {
                                 </button>
                               </>
                             ) : (
-                              <button className="btn btn-sm btn-outline-warning" onClick={() => edit(val.id, val.nama, val.noHP)}>
+                              <button className="btn btn-sm btn-outline-warning" onClick={() => edit(val)}>
                                 <i className="bi bi-pencil me-1" />
                                 Edit
                               </button>
@@ -230,6 +246,15 @@ const Anggota = () => {
           </div>
         </div>
       </section>
+
+      {imporTerbuka && (
+        <ImporNik
+          onTutup={(tersimpan) => {
+            setImporTerbuka(false);
+            if (tersimpan) loadAnggota();
+          }}
+        />
+      )}
     </main>
   );
 };
