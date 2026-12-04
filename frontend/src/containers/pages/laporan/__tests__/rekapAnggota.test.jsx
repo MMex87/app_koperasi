@@ -37,6 +37,15 @@ test("susunRekap: urut per NIK, jumlah per bulan & total", () => {
   ]);
   expect(r.bulan.slice(0, 2)).toEqual([5000, 2000]);
   expect(r.total).toBe(7000);
+  // NIK karyawan "xx yy zzz" -> KARYAWAN, sisanya LAINNYA; nomor urut berlanjut antar kelompok
+  expect(r.kelompok.map((k) => [k.nama, k.anggota.map((a) => a.urut), k.total])).toEqual([
+    ["KARYAWAN", [1, 2], 7000],
+    ["LAINNYA", [3], 0],
+  ]);
+});
+
+test("susunRekap: kelompok kosong tidak ditampilkan", () => {
+  expect(susunRekap([ANGGOTA[2]]).kelompok.map((k) => k.nama)).toEqual(["LAINNYA"]);
 });
 
 test("susunRekap: nomor NIK dibandingkan sebagai angka, bukan dua digit depan", () => {
@@ -59,12 +68,20 @@ test("Excel rekap mengikuti format acuan: Urut | NIK | Nama | Januari..Desember 
 
   expect(ws.getCell("A1").value).toBe("REKAP BELANJA TUNAI ANGGOTA TH 2026");
   expect(ws.getRow(4).values.slice(1)).toEqual(["Urut", "NIK", "Nama", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember", "TOTAL"]);
-  expect([ws.getCell("A5").value, ws.getCell("B5").value, ws.getCell("C5").value, ws.getCell("D5").value]).toEqual([1, "45 82 075", "Suliati", 5000]);
-  expect(ws.getCell("P5").value.formula).toBe("SUM(D5:O5)");
-  // baris TOTAL setelah 3 anggota
-  expect(ws.getCell("C8").value).toBe("TOTAL");
-  expect(ws.getCell("D8").value.formula).toBe("SUM(D5:D7)");
-  expect(ws.getCell("P8").value.result).toBe(7000);
+  // KARYAWAN: judul (5), anggota (6-7), jumlah (8), kosong (9)
+  expect(ws.getCell("A5").value).toBe("KARYAWAN");
+  expect([ws.getCell("A6").value, ws.getCell("B6").value, ws.getCell("C6").value, ws.getCell("D6").value]).toEqual([1, "45 82 075", "Suliati", 5000]);
+  expect(ws.getCell("P6").value.formula).toBe("SUM(D6:O6)");
+  expect(ws.getCell("C8").value).toBe("JUMLAH KARYAWAN");
+  expect(ws.getCell("D8").value.formula).toBe("SUM(D6:D7)");
+  // LAINNYA: judul (10), anggota (11) dengan urut berlanjut, jumlah (12)
+  expect(ws.getCell("A10").value).toBe("LAINNYA");
+  expect([ws.getCell("A11").value, ws.getCell("C11").value]).toEqual([3, "Antinah"]);
+  expect(ws.getCell("C12").value).toBe("JUMLAH LAINNYA");
+  // TOTAL = jumlah semua kelompok
+  expect(ws.getCell("C14").value).toBe("TOTAL");
+  expect(ws.getCell("D14").value.formula).toBe("D8+D12");
+  expect(ws.getCell("P14").value.result).toBe(7000);
 });
 
 test("mode Bulanan mengirim bulan & tahun ke endpoint anggota dan customer", async () => {
@@ -92,6 +109,8 @@ test("mode Rekap Tahunan menampilkan anggota per bulan dan total", async () => {
   expect(screen.getByText("Antinah")).toBeInTheDocument();
   expect(screen.getByText("45 82 075")).toBeInTheDocument();
   expect(screen.getByText("TOTAL", { selector: "td" })).toBeInTheDocument();
+  expect(screen.getByText("JUMLAH KARYAWAN", { selector: "td" })).toBeInTheDocument();
+  expect(screen.getByText("JUMLAH LAINNYA", { selector: "td" })).toBeInTheDocument();
 
   fireEvent.click(screen.getByLabelText("Hanya yang belanja"));
   expect(screen.queryByText("Antinah")).not.toBeInTheDocument();
