@@ -28,15 +28,21 @@ beforeEach(() => {
   });
 });
 
-test("susunRekap: urut per nama, jumlah per bulan & total", () => {
+test("susunRekap: urut per NIK, jumlah per bulan & total", () => {
   const r = susunRekap(ANGGOTA);
   expect(r.anggota.map((a) => [a.urut, a.nama])).toEqual([
-    [1, "Alimah"],
-    [2, "Antinah"],
-    [3, "Suliati"],
+    [1, "Suliati"],
+    [2, "Alimah"],
+    [3, "Antinah"],
   ]);
   expect(r.bulan.slice(0, 2)).toEqual([5000, 2000]);
   expect(r.total).toBe(7000);
+});
+
+test("susunRekap: nomor NIK dibandingkan sebagai angka, bukan dua digit depan", () => {
+  const a = (id, nik, nama = `A${id}`) => ({ id, nama, nik, bulan: nol(), total: 0 });
+  const r = susunRekap([a(1, "11 18 393"), a(2, "22 87 155"), a(3, "45 82 075"), a(4, null, "Budi"), a(5, "23 18 1002"), a(6, "", "Ani")]);
+  expect(r.anggota.map((x) => x.nik || x.nama)).toEqual(["45 82 075", "22 87 155", "11 18 393", "23 18 1002", "Ani", "Budi"]);
 });
 
 test("Excel rekap mengikuti format acuan: Urut | NIK | Nama | Januari..Desember | TOTAL", async () => {
@@ -53,7 +59,7 @@ test("Excel rekap mengikuti format acuan: Urut | NIK | Nama | Januari..Desember 
 
   expect(ws.getCell("A1").value).toBe("REKAP BELANJA TUNAI ANGGOTA TH 2026");
   expect(ws.getRow(4).values.slice(1)).toEqual(["Urut", "NIK", "Nama", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember", "TOTAL"]);
-  expect([ws.getCell("A5").value, ws.getCell("B5").value, ws.getCell("C5").value, ws.getCell("E5").value]).toEqual([1, "45 83 090", "Alimah", 2000]);
+  expect([ws.getCell("A5").value, ws.getCell("B5").value, ws.getCell("C5").value, ws.getCell("D5").value]).toEqual([1, "45 82 075", "Suliati", 5000]);
   expect(ws.getCell("P5").value.formula).toBe("SUM(D5:O5)");
   // baris TOTAL setelah 3 anggota
   expect(ws.getCell("C8").value).toBe("TOTAL");

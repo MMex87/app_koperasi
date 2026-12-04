@@ -12,9 +12,27 @@ import { NAMA_KOPERASI } from "./exportLaporan";
 
 const jumlahBulan = (list) => Array.from({ length: 12 }, (_, i) => list.reduce((s, a) => s + (a.bulan[i] || 0), 0));
 
-// anggota: [{ id, nama, nik, bulan: [12 angka], total }] -> urut per nama + jumlah per bulan & total
+// Nomor urut NIK = angka terakhir ("45 82 075" -> 75); tanpa NIK -> null
+const nomorNik = (nik) => {
+  const m = String(nik || "").match(/(\d+)\D*$/);
+  return m ? parseInt(m[1], 10) : null;
+};
+
+// Urut per nomor terakhir NIK (075, 090, 105, ...); anggota tanpa NIK di akhir, urut per nama
+const bandingAnggota = (a, b) => {
+  const na = nomorNik(a.nik);
+  const nb = nomorNik(b.nik);
+  if (na !== nb) {
+    if (na === null) return 1;
+    if (nb === null) return -1;
+    return na - nb;
+  }
+  return (a.nik || "").localeCompare(b.nik || "") || a.nama.localeCompare(b.nama, "id");
+};
+
+// anggota: [{ id, nama, nik, bulan: [12 angka], total }] -> urut per NIK + jumlah per bulan & total
 export const susunRekap = (anggota) => {
-  const list = [...anggota].sort((a, b) => a.nama.localeCompare(b.nama, "id")).map((a, i) => ({ ...a, urut: i + 1 }));
+  const list = [...anggota].sort(bandingAnggota).map((a, i) => ({ ...a, urut: i + 1 }));
   const bulan = jumlahBulan(list);
   return { anggota: list, bulan, total: bulan.reduce((s, v) => s + v, 0) };
 };
