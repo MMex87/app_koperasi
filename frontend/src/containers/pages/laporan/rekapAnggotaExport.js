@@ -30,11 +30,31 @@ const bandingAnggota = (a, b) => {
   return (a.nik || "").localeCompare(b.nik || "") || a.nama.localeCompare(b.nama, "id");
 };
 
-// anggota: [{ id, nama, nik, bulan: [12 angka], total }] -> urut per NIK + jumlah per bulan & total
-export const susunRekap = (anggota) => {
-  const list = [...anggota].sort(bandingAnggota).map((a, i) => ({ ...a, urut: i + 1 }));
+// Kelompok mengikuti file acuan. NIK karyawan berformat "45 82 075"; pensiunan & anggota luar biasa
+// tidak punya NIK seperti itu (tidak bisa dibedakan satu sama lain), jadi digabung ke LAINNYA.
+const NIK_KARYAWAN = /^\d+\s+\d+\s+\d+$/;
+export const KELOMPOK = ["KARYAWAN", "LAINNYA"];
+export const kelompokAnggota = (a) => (NIK_KARYAWAN.test(String(a.nik || "").trim()) ? "KARYAWAN" : "LAINNYA");
+
+const ringkas = (list) => {
   const bulan = jumlahBulan(list);
-  return { anggota: list, bulan, total: bulan.reduce((s, v) => s + v, 0) };
+  return { bulan, total: bulan.reduce((s, v) => s + v, 0) };
+};
+
+// anggota: [{ id, nama, nik, bulan: [12 angka], total }] ->
+// { kelompok: [{ nama, anggota, bulan, total }], anggota (semua, berurutan), bulan, total }
+// Tiap kelompok urut per NIK; nomor urut berlanjut antar kelompok seperti di file acuan.
+export const susunRekap = (anggota) => {
+  let urut = 0;
+  const kelompok = KELOMPOK.map((nama) => {
+    const list = anggota
+      .filter((a) => kelompokAnggota(a) === nama)
+      .sort(bandingAnggota)
+      .map((a) => ({ ...a, urut: ++urut }));
+    return { nama, anggota: list, ...ringkas(list) };
+  }).filter((k) => k.anggota.length);
+  const semua = kelompok.flatMap((k) => k.anggota);
+  return { kelompok, anggota: semua, ...ringkas(semua) };
 };
 
 export const judulRekap = (tahun, pembayaran) => `REKAP BELANJA ${pembayaran ? pembayaran.toUpperCase() + " " : ""}ANGGOTA TH ${tahun}`;
@@ -67,25 +87,38 @@ export const exportRekapExcel = async ({ tahun, pembayaran, rekap, namaFile }) =
     c.border = { left: tipis, right: tipis, top: { style: "double" }, bottom: { style: "medium" } };
   });
 
-  const awal = 5;
-  let baris = awal;
-  rekap.anggota.forEach((a) => {
-    const row = ws.getRow(baris);
-    row.values = [a.urut, a.nik || "", a.nama, ...a.bulan.map((v) => v || 0)];
-    row.getCell(KOLOM_TOTAL).value = { formula: `SUM(${awalBulan}${baris}:${akhirBulan}${baris})`, result: a.total };
-    row.getCell(1).alignment = { horizontal: "center" };
-    baris++;
-  });
-  const akhir = baris - 1;
+  // Baris jumlah: rumus per kolom bulan & TOTAL, hasilnya ikut disimpan agar terbaca tanpa dihitung ulang
+  const barisJumlah = (row, label, ringkasan, rumus) => {
+    row.getCell(3).value = label;
+    for (let k = KOLOM_BULAN; k <= KOLOM_TOTAL; k++) {
+      row.getCell(k).value = { formula: rumus(kolom(k)), result: k === KOLOM_TOTAL ? ringkasan.total : ringkasan.bulan[k - KOLOM_BULAN] };
+      row.getCell(k).border = { top: tipis, bottom: { style: "double" } };
+    }
+    row.font = { bold: true };
+  };
 
-  const total = ws.getRow(baris);
-  total.getCell(3).value = "TOTAL";
-  for (let k = KOLOM_BULAN; k <= KOLOM_TOTAL; k++) {
-    const h = kolom(k);
-    total.getCell(k).value = { formula: akhir >= awal ? `SUM(${h}${awal}:${h}${akhir})` : "0", result: k === KOLOM_TOTAL ? rekap.total : rekap.bulan[k - KOLOM_BULAN] };
-    total.getCell(k).border = { top: tipis, bottom: { style: "double" } };
-  }
-  total.font = { bold: true };
+  // Per kelompok: judul kelompok, baris anggota, jumlah kelompok, baris kosong
+  let baris = 5;
+  const barisSubtotal = [];
+  rekap.kelompok.forEach((k) => {
+    ws.getCell(`A${baris}`).value = k.nama;
+    ws.getCell(`A${baris}`).font = { bold: true };
+    baris++;
+    const awal = baris;
+    k.anggota.forEach((a) => {
+      const row = ws.getRow(baris);
+      row.values = [a.urut, a.nik || "", a.nama, ...a.bulan.map((v) => v || 0)];
+      row.getCell(KOLOM_TOTAL).value = { formula: `SUM(${awalBulan}${baris}:${akhirBulan}${baris})`, result: a.total };
+      row.getCell(1).alignment = { horizontal: "center" };
+      baris++;
+    });
+    const akhir = baris - 1;
+    barisJumlah(ws.getRow(baris), `JUMLAH ${k.nama}`, k, (h) => `SUM(${h}${awal}:${h}${akhir})`);
+    barisSubtotal.push(baris);
+    baris += 2;
+  });
+
+  barisJumlah(ws.getRow(baris), "TOTAL", rekap, (h) => (barisSubtotal.length ? barisSubtotal.map((b) => `${h}${b}`).join("+") : "0"));
 
   ws.getColumn(1).width = 7;
   ws.getColumn(2).width = 13;
@@ -111,8 +144,14 @@ export const exportRekapPdf = ({ tahun, pembayaran, rekap, namaFile }) => {
   doc.text(judulRekap(tahun, pembayaran), lebar / 2, 46, { align: "center" });
 
   const tebal = (content) => ({ content, styles: { fontStyle: "bold" } });
-  const body = rekap.anggota.map((a) => [a.urut, a.nik || "", a.nama, ...a.bulan.map(angka), angka(a.total)]);
-  body.push([{ content: "TOTAL", colSpan: 3, styles: { fontStyle: "bold" } }, ...rekap.bulan.map((v) => tebal(angka(v))), tebal(angka(rekap.total))]);
+  const barisJumlah = (label, r) => [{ content: label, colSpan: 3, styles: { fontStyle: "bold" } }, ...r.bulan.map((v) => tebal(angka(v))), tebal(angka(r.total))];
+  const body = [];
+  rekap.kelompok.forEach((k) => {
+    body.push([{ content: k.nama, colSpan: 16, styles: { fontStyle: "bold", fillColor: [233, 236, 239] } }]);
+    k.anggota.forEach((a) => body.push([a.urut, a.nik || "", a.nama, ...a.bulan.map(angka), angka(a.total)]));
+    body.push(barisJumlah(`JUMLAH ${k.nama}`, k));
+  });
+  body.push(barisJumlah("TOTAL", rekap));
 
   const columnStyles = { 0: { halign: "center", cellWidth: 26 }, 1: { cellWidth: 50 }, 2: { cellWidth: 120 } };
   for (let i = 3; i < 16; i++) columnStyles[i] = { halign: "right" };

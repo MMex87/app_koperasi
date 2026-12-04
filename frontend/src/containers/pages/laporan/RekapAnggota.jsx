@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import axios from "../../../api/axios";
 import convertRupiah from "rupiah-format";
 import { BULAN, daftarTahun, FilterField } from "./ReportShell";
@@ -180,18 +180,36 @@ const RekapAnggota = ({ onMode }) => {
                     </tr>
                   ) : (
                     <>
-                      {rekap.anggota.map((a) => (
-                        <tr key={a.id}>
-                          <td className="text-center text-muted">{a.urut}</td>
-                          <td className="text-nowrap">{a.nik || "-"}</td>
-                          <td className="text-nowrap">{a.nama}</td>
-                          {a.bulan.map((v, i) => (
-                            <td key={i} className={`text-end ${v ? "" : "text-muted"}`}>
-                              {angka(v)}
+                      {rekap.kelompok.map((k) => (
+                        <Fragment key={k.nama}>
+                          <tr className="table-secondary">
+                            <td colSpan={16} className="fw-bold">
+                              {k.nama} <span className="fw-normal text-muted">({k.anggota.length} anggota)</span>
                             </td>
+                          </tr>
+                          {k.anggota.map((a) => (
+                            <tr key={a.id}>
+                              <td className="text-center text-muted">{a.urut}</td>
+                              <td className="text-nowrap">{a.nik || "-"}</td>
+                              <td className="text-nowrap">{a.nama}</td>
+                              {a.bulan.map((v, i) => (
+                                <td key={i} className={`text-end ${v ? "" : "text-muted"}`}>
+                                  {angka(v)}
+                                </td>
+                              ))}
+                              <td className="text-end fw-semibold">{angka(a.total)}</td>
+                            </tr>
                           ))}
-                          <td className="text-end fw-semibold">{angka(a.total)}</td>
-                        </tr>
+                          <tr className="fw-bold">
+                            <td colSpan={3}>JUMLAH {k.nama}</td>
+                            {k.bulan.map((v, i) => (
+                              <td key={i} className="text-end">
+                                {angka(v)}
+                              </td>
+                            ))}
+                            <td className="text-end">{angka(k.total)}</td>
+                          </tr>
+                        </Fragment>
                       ))}
                       <tr className="table-primary fw-bold">
                         <td colSpan={3}>TOTAL</td>
