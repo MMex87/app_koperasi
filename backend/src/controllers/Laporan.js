@@ -114,16 +114,16 @@ const rekapBelanjaAnggota = async (req, res) => {
     if (pembayaran) where.typePembayaran = pembayaran;
 
     const [daftarAnggota, penjualan] = await Promise.all([
-      anggotaModel.findAll({ attributes: ["id", "nama", "nik"], where: { id: { [Op.ne]: idAnggotaCustomer } }, raw: true }),
+      anggotaModel.findAll({ attributes: ["id", "nama", "nik", "jenis"], where: { id: { [Op.ne]: idAnggotaCustomer } }, raw: true }),
       transPenjualanModel.findAll({ attributes: ["anggotaId", "harga", "createdAt"], where, raw: true }),
     ]);
 
     const peta = new Map(
-      daftarAnggota.map((a) => [String(a.id), { id: a.id, nama: (a.nama || "").trim(), nik: a.nik || "", bulan: Array(12).fill(0), total: 0 }])
+      daftarAnggota.map((a) => [String(a.id), { id: a.id, nama: (a.nama || "").trim(), nik: a.nik || "", jenis: a.jenis || "", bulan: Array(12).fill(0), total: 0 }])
     );
     penjualan.forEach((r) => {
       const key = String(r.anggotaId);
-      if (!peta.has(key)) peta.set(key, { id: r.anggotaId, nama: `Anggota #${r.anggotaId}`, nik: "", bulan: Array(12).fill(0), total: 0 });
+      if (!peta.has(key)) peta.set(key, { id: r.anggotaId, nama: `Anggota #${r.anggotaId}`, nik: "", jenis: "", bulan: Array(12).fill(0), total: 0 });
       const a = peta.get(key);
       const nilai = toInt(r.harga);
       a.bulan[new Date(r.createdAt).getMonth()] += nilai;

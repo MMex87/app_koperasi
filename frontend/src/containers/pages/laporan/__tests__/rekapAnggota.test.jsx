@@ -44,6 +44,17 @@ test("susunRekap: urut per NIK, jumlah per bulan & total", () => {
   ]);
 });
 
+test("susunRekap: jenis anggota menentukan kelompok, mengalahkan format NIK", () => {
+  const a = (id, jenis, nik = "") => ({ id, nama: `A${id}`, nik, jenis, bulan: nol(), total: 0 });
+  const r = susunRekap([a(1, ""), a(2, "Anggota Luar Biasa"), a(3, "Pensiunan", "45 82 075"), a(4, "Karyawan"), a(5, "", "45 83 090")]);
+  expect(r.kelompok.map((k) => [k.nama, k.anggota.map((x) => x.id)])).toEqual([
+    ["KARYAWAN", [5, 4]],
+    ["PENSIUNAN", [3]],
+    ["ANGGOTA LUAR BIASA", [2]],
+    ["LAINNYA", [1]],
+  ]);
+});
+
 test("susunRekap: kelompok kosong tidak ditampilkan", () => {
   expect(susunRekap([ANGGOTA[2]]).kelompok.map((k) => k.nama)).toEqual(["LAINNYA"]);
 });

@@ -4,6 +4,7 @@ import Swal from "sweetalert2";
 import { Link } from "react-router-dom";
 import ReactPaginate from "react-paginate";
 import getSearchAnggota from "../../../utils/anggota/getSearchAnggota.jsx";
+import { JENIS_ANGGOTA } from "../../../utils/anggota/jenisAnggota";
 import ImporNik from "./ImporNik";
 
 const inisial = (nama = "") =>
@@ -36,6 +37,7 @@ const Anggota = () => {
   const [namaAnggota, setNamaAnggota] = useState("");
   const [noHp, setNoHp] = useState("");
   const [nik, setNik] = useState("");
+  const [jenis, setJenis] = useState("");
   const [imporTerbuka, setImporTerbuka] = useState(false);
 
   useEffect(() => {
@@ -70,6 +72,7 @@ const Anggota = () => {
     setNamaAnggota(val.nama || "");
     setNoHp(val.noHP || "");
     setNik(val.nik || "");
+    setJenis(val.jenis || "");
   };
 
   const batal = () => {
@@ -77,6 +80,7 @@ const Anggota = () => {
     setNamaAnggota("");
     setNoHp("");
     setNik("");
+    setJenis("");
   };
 
   const save = async () => {
@@ -88,6 +92,7 @@ const Anggota = () => {
         nama: namaAnggota.trim(),
         noHP: noHp,
         nik: nik.trim(),
+        jenis,
       });
       batal();
       loadAnggota();
@@ -108,7 +113,7 @@ const Anggota = () => {
         <div className="d-flex gap-2">
           <button type="button" className="btn btn-outline-success px-3" onClick={() => setImporTerbuka(true)}>
             <i className="bi bi-file-earmark-arrow-up me-1" />
-            Impor NIK
+            Impor NIK & Jenis
           </button>
           <Link to="/anggota/tambah" className="btn btn-primary px-3">
             <i className="bi bi-person-plus me-1" />
@@ -139,6 +144,7 @@ const Anggota = () => {
                     </th>
                     <th>NIK</th>
                     <th>Nama</th>
+                    <th>Jenis</th>
                     <th>No HP</th>
                     <th className="text-center" style={{ width: "140px" }}>
                       Aksi
@@ -149,14 +155,14 @@ const Anggota = () => {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan="5" className="text-center py-5">
+                      <td colSpan="6" className="text-center py-5">
                         <div className="spinner-border spinner-border-sm text-primary me-2" />
                         <span className="text-muted">Memuat data...</span>
                       </td>
                     </tr>
                   ) : anggota.length === 0 ? (
                     <tr>
-                      <td colSpan="5" className="text-center text-muted py-5">
+                      <td colSpan="6" className="text-center text-muted py-5">
                         <i className="bi bi-people fs-1 d-block mb-2" />
                         {search ? `Tidak ada anggota bernama "${search}"` : "Belum ada data anggota"}
                       </td>
@@ -178,6 +184,20 @@ const Anggota = () => {
                                 <span className="avatar">{inisial(val.nama)}</span>
                                 <span className="fw-semibold">{val.nama}</span>
                               </div>
+                            )}
+                          </td>
+                          <td className="text-nowrap">
+                            {sedangEdit ? (
+                              <select className="form-select form-select-sm" aria-label="Jenis anggota" value={jenis} onChange={(e) => setJenis(e.target.value)}>
+                                <option value="">- Belum diisi -</option>
+                                {JENIS_ANGGOTA.map((j) => (
+                                  <option key={j} value={j}>
+                                    {j}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              val.jenis || <span className="text-muted">-</span>
                             )}
                           </td>
                           <td>
