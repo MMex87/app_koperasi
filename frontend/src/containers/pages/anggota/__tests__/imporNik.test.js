@@ -1,4 +1,4 @@
-// Impor NIK: baca kolom NIK & Nama dari Excel, nomor urut/rumus di kolom NIK dilewati
+// Impor NIK & jenis: baca kolom NIK & Nama serta judul kelompok dari Excel; nomor urut/rumus hanya dianggap NIK untuk pensiunan
 import ExcelJS from "exceljs";
 import { bacaNikDariExcel } from "../ImporNik";
 
@@ -16,17 +16,26 @@ const buatFile = async () => {
   ws.getCell("A10").value = "PENSIUNAN";
   ws.getRow(11).values = [4, 1, "Antinah"];
   ws.getRow(12).values = [5, { formula: "B11+1", result: 2 }, "Soewandi"];
+  ws.getCell("C13").value = "JUMLAH PENSIUNAN";
+  ws.getCell("A14").value = "ANGGOTA LUAR BIASA";
+  ws.getRow(15).values = [6, 1, "Rudy"];
+  ws.getCell("A16").value = "LAINNYA";
+  ws.getRow(17).values = [7, "", "Tanpa Jenis"];
   return wb.xlsx.writeBuffer();
 };
 
-test("membaca pasangan nama & NIK di bawah header, melewati nomor urut dan rumus", async () => {
+test("membaca nama, NIK & jenis; nomor pensiunan dipakai sebagai NIK, nomor urut kelompok lain tidak", async () => {
   const hasil = await bacaNikDariExcel(await buatFile());
   expect(hasil.sheet).toBe("Rekap Hutang");
   expect(hasil.data).toEqual([
-    { nama: "Suliati", nik: "45 82 075" },
-    { nama: "Alimah", nik: "45 83 090" },
+    { nama: "Suliati", nik: "45 82 075", jenis: "Karyawan" },
+    { nama: "Alimah", nik: "45 83 090", jenis: "Karyawan" },
+    { nama: "Tanpa NIK", nik: "", jenis: "Karyawan" },
+    { nama: "Antinah", nik: "1", jenis: "Pensiunan" },
+    { nama: "Soewandi", nik: "2", jenis: "Pensiunan" },
+    { nama: "Rudy", nik: "", jenis: "Anggota Luar Biasa" },
   ]);
-  expect(hasil.bukanNik).toBe(2);
+  expect(hasil.bukanNik).toBe(1);
 });
 
 test("file tanpa kolom NIK ditolak", async () => {

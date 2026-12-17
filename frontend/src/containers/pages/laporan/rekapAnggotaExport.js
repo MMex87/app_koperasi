@@ -4,6 +4,7 @@ import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import { BULAN } from "./ReportShell";
 import { NAMA_KOPERASI } from "./exportLaporan";
+import { JENIS_ANGGOTA } from "../../../utils/anggota/jenisAnggota";
 
 /*
  * Rekap belanja anggota per bulan dalam satu tahun, mengikuti format "Rekap Belanja Tunai Cafe Th YYYY":
@@ -30,18 +31,21 @@ const bandingAnggota = (a, b) => {
   return (a.nik || "").localeCompare(b.nik || "") || a.nama.localeCompare(b.nama, "id");
 };
 
-// Kelompok mengikuti file acuan. NIK karyawan berformat "45 82 075"; pensiunan & anggota luar biasa
-// tidak punya NIK seperti itu (tidak bisa dibedakan satu sama lain), jadi digabung ke LAINNYA.
+// Kelompok mengikuti file acuan, diambil dari jenis anggota. Jika jenis belum diisi: NIK berformat
+// "45 82 075" dianggap KARYAWAN, sisanya masuk LAINNYA.
 const NIK_KARYAWAN = /^\d+\s+\d+\s+\d+$/;
-export const KELOMPOK = ["KARYAWAN", "LAINNYA"];
-export const kelompokAnggota = (a) => (NIK_KARYAWAN.test(String(a.nik || "").trim()) ? "KARYAWAN" : "LAINNYA");
+export const KELOMPOK = [...JENIS_ANGGOTA.map((j) => j.toUpperCase()), "LAINNYA"];
+export const kelompokAnggota = (a) => {
+  if (JENIS_ANGGOTA.includes(a.jenis)) return a.jenis.toUpperCase();
+  return NIK_KARYAWAN.test(String(a.nik || "").trim()) ? "KARYAWAN" : "LAINNYA";
+};
 
 const ringkas = (list) => {
   const bulan = jumlahBulan(list);
   return { bulan, total: bulan.reduce((s, v) => s + v, 0) };
 };
 
-// anggota: [{ id, nama, nik, bulan: [12 angka], total }] ->
+// anggota: [{ id, nama, nik, jenis, bulan: [12 angka], total }] ->
 // { kelompok: [{ nama, anggota, bulan, total }], anggota (semua, berurutan), bulan, total }
 // Tiap kelompok urut per NIK; nomor urut berlanjut antar kelompok seperti di file acuan.
 export const susunRekap = (anggota) => {

@@ -3,6 +3,7 @@ import axios from "../../../api/axios.jsx";
 import Swal from "sweetalert2";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import getAnggotaId from "../../../utils/anggota/getAnggotaId.jsx";
+import { JENIS_ANGGOTA } from "../../../utils/anggota/jenisAnggota";
 
 const Toast = Swal.mixin({
   toast: true,
@@ -20,6 +21,7 @@ const TambahAnggota = () => {
   const [nama, setNama] = useState("");
   const [noHP, setNoHP] = useState("");
   const [nik, setNik] = useState("");
+  const [jenis, setJenis] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -28,11 +30,13 @@ const TambahAnggota = () => {
         setNama(data.nama || "");
         setNoHP(data.noHP || "");
         setNik(data.nik || "");
+        setJenis(data.jenis || "");
       });
     } else {
       setNama("");
       setNoHP("");
       setNik("");
+      setJenis("");
     }
   }, [id]);
 
@@ -44,7 +48,7 @@ const TambahAnggota = () => {
 
     setSubmitting(true);
     try {
-      const body = { nama: nama.trim(), noHP, nik: nik.trim() };
+      const body = { nama: nama.trim(), noHP, nik: nik.trim(), jenis };
       if (isEdit) {
         await axios.put(`/anggota/${id}`, body);
       } else {
@@ -116,6 +120,26 @@ const TambahAnggota = () => {
                 <input type="text" className="form-control" id="nik" placeholder="Contoh: 45 82 075" value={nik} onChange={(e) => setNik(e.target.value)} />
               </div>
               <small className="text-muted">Opsional, harus unik. Tampil di rekap belanja anggota</small>
+            </div>
+
+            <div className="mb-3">
+              <label htmlFor="jenis" className="form-label fw-semibold">
+                Jenis Anggota
+              </label>
+              <div className="input-group">
+                <span className="input-group-text bg-white">
+                  <i className="bi bi-people" />
+                </span>
+                <select className="form-select" id="jenis" value={jenis} onChange={(e) => setJenis(e.target.value)}>
+                  <option value="">- Pilih jenis -</option>
+                  {JENIS_ANGGOTA.map((j) => (
+                    <option key={j} value={j}>
+                      {j}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <small className="text-muted">Opsional</small>
             </div>
 
             <div className="mb-4">

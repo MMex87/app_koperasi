@@ -3,7 +3,7 @@
  */
 jest.mock("../../../src/config/database.js", () => ({ query: jest.fn(), transaction: jest.fn() }));
 jest.mock("../../../src/config/config.js", () => ({ idSupplierLaporan: "1", idAnggotaCustomer: "354" }));
-jest.mock("../../../src/model/AnggotaModel.js", () => ({ findAll: jest.fn(), findOne: jest.fn(), create: jest.fn(), update: jest.fn() }));
+jest.mock("../../../src/model/AnggotaModel.js", () => ({ JENIS_ANGGOTA: ["Karyawan", "Pensiunan", "Anggota Luar Biasa"], findAll: jest.fn(), findOne: jest.fn(), create: jest.fn(), update: jest.fn() }));
 jest.mock("../../../src/model/BarangModel.js", () => ({}));
 jest.mock("../../../src/model/TransPenjualanModel.js", () => ({ findAll: jest.fn(), count: jest.fn() }));
 jest.mock("../../../src/model/TransPembelianModel.js", () => ({}));
@@ -48,6 +48,25 @@ describe("Rekap & laporan anggota", () => {
     });
   });
 
+  describe("Jenis anggota", () => {
+    it("✅ menyimpan jenis saat tambah anggota", async () => {
+      anggotaModel.findOne.mockResolvedValue(null);
+      await tambahAnggota({ body: { nama: "Suliati", noHP: "", jenis: "Pensiunan" } }, res);
+      expect(anggotaModel.create).toHaveBeenCalledWith({ nama: "Suliati", noHP: "", jenis: "Pensiunan" });
+    });
+
+    it("✅ jenis kosong disimpan sebagai null", async () => {
+      await editAnggota({ params: { id: 5 }, body: { nama: "Budi", noHP: "08", jenis: "" } }, res);
+      expect(anggotaModel.update).toHaveBeenCalledWith({ nama: "Budi", noHP: "08", jenis: null }, { where: { id: 5 } });
+    });
+
+    it("❌ menolak jenis di luar pilihan", async () => {
+      await editAnggota({ params: { id: 5 }, body: { nama: "Budi", jenis: "Tamu" } }, res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(anggotaModel.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe("imporNik", () => {
     beforeEach(() => {
       anggotaModel.findAll.mockResolvedValue([
@@ -76,7 +95,7 @@ describe("Rekap & laporan anggota", () => {
         [1, "45 84 109", true],
         [2, "45 83 090", false],
       ]);
-      expect(h.tidakCocok).toEqual([{ nama: "Tidak Ada", nik: "2" }]);
+      expect(h.tidakCocok).toEqual([{ nama: "Tidak Ada", nik: "2", jenis: "" }]);
       expect(h.dilewati.map((d) => d.nama)).toEqual(["Budi", "Suliati", "Mulyanah"]);
       expect(h.disimpan).toBe(0);
       expect(anggotaModel.update).not.toHaveBeenCalled();
@@ -87,6 +106,38 @@ describe("Rekap & laporan anggota", () => {
       expect(anggotaModel.update).toHaveBeenCalledTimes(1);
       expect(anggotaModel.update).toHaveBeenCalledWith({ nik: "45 84 109" }, { where: { id: 1 } });
       expect(res.json.mock.calls[0][0].disimpan).toBe(1);
+    });
+  });
+
+  describe("imporNik: jenis", () => {
+    beforeEach(() => {
+      anggotaModel.findAll.mockResolvedValue([
+        { id: 1, nama: "Antinah", nik: null, jenis: null },
+        { id: 2, nama: "Sri Kinasih", nik: null, jenis: null },
+        { id: 3, nama: "Alimah", nik: "45 83 090", jenis: "Karyawan" },
+      ]);
+    });
+
+    it("mengisi jenis tanpa NIK, dan tidak mengisi jenis yang bentrok", async () => {
+      const data = [
+        { nama: "Antinah", nik: "", jenis: "Pensiunan" },
+        { nama: "Sri Kinasih", nik: "45 85 111", jenis: "Karyawan" },
+        { nama: "Sri Kinasih", nik: "", jenis: "Pensiunan" },
+        { nama: "Alimah", nik: "45 83 090", jenis: "Karyawan" },
+      ];
+      await imporNik({ body: { data, simpan: true } }, res);
+      expect(anggotaModel.update.mock.calls).toEqual([
+        [{ jenis: "Pensiunan" }, { where: { id: 1 } }],
+        [{ nik: "45 85 111" }, { where: { id: 2 } }],
+      ]);
+      const h = res.json.mock.calls[0][0];
+      expect(h.dilewati).toHaveLength(1);
+      expect(h.dilewati[0].alasan).toMatch(/Karyawan; jenis tidak diisi/);
+    });
+
+    it("jenis tidak dikenal diabaikan", async () => {
+      await imporNik({ body: { data: [{ nama: "Antinah", nik: "", jenis: "Tamu" }], simpan: true } }, res);
+      expect(anggotaModel.update).not.toHaveBeenCalled();
     });
   });
 
@@ -107,7 +158,7 @@ describe("Rekap & laporan anggota", () => {
   describe("rekapBelanjaAnggota", () => {
     it("✅ menjumlah per anggota per bulan dan tetap menampilkan anggota yang belum belanja", async () => {
       anggotaModel.findAll.mockResolvedValue([
-        { id: 1, nama: "Suliati ", nik: "45 82 075" },
+        { id: 1, nama: "Suliati ", nik: "45 82 075", jenis: "Karyawan" },
         { id: 2, nama: "Antinah", nik: null },
       ]);
       transPenjualanModel.findAll.mockResolvedValue([
@@ -122,7 +173,7 @@ describe("Rekap & laporan anggota", () => {
       const hasil = res.json.mock.calls[0][0];
       expect(hasil.tahun).toBe(2026);
       const suliati = hasil.anggota.find((a) => a.id === 1);
-      expect(suliati).toEqual({ id: 1, nama: "Suliati", nik: "45 82 075", bulan: [8000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2000], total: 10000 });
+      expect(suliati).toEqual({ id: 1, nama: "Suliati", nik: "45 82 075", jenis: "Karyawan", bulan: [8000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2000], total: 10000 });
       expect(hasil.anggota.find((a) => a.id === 2).total).toBe(0);
     });
 
