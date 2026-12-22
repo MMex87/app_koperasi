@@ -3,16 +3,11 @@ const anggotaModel = require("../model/AnggotaModel.js");
 const transPenjualanModel = require("../model/TransPenjualanModel.js");
 const { idAnggotaCustomer } = require("../config/config.js");
 
-// NIK opsional (kosong -> null), tetapi jika diisi harus unik. Mengembalikan pesan error atau null.
-const bacaNik = async (body, data, idSendiri) => {
-  if (body.nik === undefined) return null;
+// NIK opsional (kosong -> null) dan boleh sama dengan anggota lain. Hanya dirapikan, hanya diubah jika dikirim.
+const bacaNik = (body, data) => {
+  if (body.nik === undefined) return;
   const nik = String(body.nik || "").trim();
   data.nik = nik || null;
-  if (!nik) return null;
-  const where = { nik };
-  if (idSendiri) where.id = { [Op.ne]: idSendiri };
-  const pemilik = await anggotaModel.findOne({ where });
-  return pemilik ? `NIK ${nik} sudah dipakai anggota "${pemilik.nama}"` : null;
 };
 
 // Jenis opsional (kosong -> null), tetapi jika diisi harus salah satu JENIS_ANGGOTA. Mengembalikan pesan error atau null.
@@ -177,8 +172,7 @@ const tambahAnggota = async (req, res) => {
     const data = { nama, noHP };
     const salahJenis = bacaJenis(req.body, data);
     if (salahJenis) return res.status(400).json({ msg: salahJenis });
-    const salahNik = await bacaNik(req.body, data);
-    if (salahNik) return res.status(400).json({ msg: salahNik });
+    bacaNik(req.body, data);
 
     await anggotaModel.create(data);
     res.status(200).json({ msg: "Data Berhasil diTambahkan" });
@@ -200,8 +194,7 @@ const editAnggota = async (req, res) => {
     const data = { nama, noHP };
     const salahJenis = bacaJenis(req.body, data);
     if (salahJenis) return res.status(400).json({ msg: salahJenis });
-    const salahNik = await bacaNik(req.body, data, req.params.id);
-    if (salahNik) return res.status(400).json({ msg: salahNik });
+    bacaNik(req.body, data);
 
     await anggotaModel.update(
       data,
@@ -239,8 +232,8 @@ const hapusAnggota = async (req, res) => {
 };
 
 // Impor NIK dan/atau jenis dari daftar { nama, nik, jenis } (mis. file rekap Excel); yang kosong tidak mengubah data lama. Anggota dicocokkan lewat nama:
-// persis (setelah dirapikan) atau nama tanpa gelar. Nama yang cocok ke lebih dari satu anggota, NIK ganda,
-// atau NIK milik anggota lain dilewati. Anggota yang muncul dengan jenis berbeda: jenisnya tidak diisi. simpan=false hanya pratinjau.
+// persis (setelah dirapikan) atau nama tanpa gelar. Nama yang cocok ke lebih dari satu anggota dilewati; NIK boleh sama
+// antar anggota. Anggota yang muncul dengan jenis berbeda: jenisnya tidak diisi. simpan=false hanya pratinjau.
 const imporNik = async (req, res) => {
   try {
     const baris = Array.isArray(req.body.data) ? req.body.data : [];
@@ -258,12 +251,10 @@ const imporNik = async (req, res) => {
     };
     const perNama = indeks(normalNama);
     const perInti = indeks(namaInti);
-    const nikDipakai = new Map(semua.filter((a) => a.nik).map((a) => [a.nik, a]));
 
     const cocok = [];
     const tidakCocok = [];
     const dilewati = [];
-    const nikDiFile = new Set();
     const anggotaTerisi = new Map(); // id anggota -> entri di cocok
 
     baris.forEach((r) => {
@@ -271,8 +262,6 @@ const imporNik = async (req, res) => {
       const nik = String(r.nik || "").trim();
       const jenis = anggotaModel.JENIS_ANGGOTA.includes(r.jenis) ? r.jenis : "";
       if (!nama || (!nik && !jenis)) return;
-      if (nik && nikDiFile.has(nik)) return dilewati.push({ nama, nik, jenis, alasan: "NIK muncul lebih dari sekali di file" });
-      if (nik) nikDiFile.add(nik);
 
       const kandidat = perNama.get(normalNama(nama)) || perInti.get(namaInti(nama)) || [];
       if (kandidat.length === 0) return tidakCocok.push({ nama, nik, jenis });
@@ -285,8 +274,6 @@ const imporNik = async (req, res) => {
         const alasan = bentrok ? `Anggota "${a.nama}" juga tercatat sebagai ${sebelumnya.jenisFile}; jenis tidak diisi, cek manual` : `Anggota "${a.nama}" sudah dicocokkan dengan baris lain`;
         return dilewati.push({ nama, nik, jenis, alasan });
       }
-      const pemilik = nik && nikDipakai.get(nik);
-      if (pemilik && pemilik.id !== a.id) return dilewati.push({ nama, nik, jenis, alasan: `NIK sudah dipakai anggota "${pemilik.nama}"` });
       const entri = { id: a.id, nama: a.nama, namaFile: nama, nik, nikLama: a.nik || "", jenis, jenisFile: jenis, jenisLama: a.jenis || "" };
       anggotaTerisi.set(a.id, entri);
       cocok.push(entri);
