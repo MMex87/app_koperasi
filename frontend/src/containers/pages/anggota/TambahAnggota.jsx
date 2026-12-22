@@ -119,7 +119,7 @@ const TambahAnggota = () => {
                 </span>
                 <input type="text" className="form-control" id="nik" placeholder="Contoh: 45 82 075" value={nik} onChange={(e) => setNik(e.target.value)} />
               </div>
-              <small className="text-muted">Opsional, harus unik. Tampil di rekap belanja anggota</small>
+              <small className="text-muted">Opsional, boleh sama dengan anggota lain. Tampil di rekap belanja anggota</small>
             </div>
 
             <div className="mb-3">
